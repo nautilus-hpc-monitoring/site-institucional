@@ -20,16 +20,15 @@ async function autenticar(req, res) {
     try {
 
         const resposta = await usuarioModel.buscarPorEmail(email);
-        
         const usuario = resposta[0];
 
         if (!usuario) {
             return res.status(401).send("Email inválido");
         }
 
-        //if (!usuario.verificado) {
-          //  return res.status(403).send("Email não verificado");
-        //}
+        if (!usuario.verificado) {
+           return res.status(403).send("Email não verificado");
+        }
 
 
         const senhaValida = await bcrypt.compare(senha, usuario.senha);
