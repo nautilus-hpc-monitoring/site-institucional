@@ -4,6 +4,9 @@ const htmlBuscaServidor = document.getElementById("buscar-servidor");
 const htmlFiltroStatus = document.getElementById("filtro-status");
 const htmlMensagem = document.getElementById("mensagem-alertas");
 const htmlAtualizar = document.getElementById("atualizar-alertas");
+const htmlBaixarRelatorio = document.getElementById("baixar-relatorio");
+const htmlModalErroDownload = document.getElementById("modal-erro-download");
+const htmlFecharModalErro = document.getElementById("fechar-modal-erro");
 const htmlCarregarMais = document.getElementById("mais-alertas");
 const mobileSidebar = document.getElementById("mobileSidebar");
 const sidebarOverlay = document.getElementById("sidebar-overlay");
@@ -34,6 +37,8 @@ function fecharMenu() {
 htmlBuscaServidor.onchange = filtrarAlertas;
 htmlFiltroStatus.onchange = filtrarAlertas;
 htmlAtualizar.onclick = filtrarAlertas;
+htmlBaixarRelatorio.onclick = baixarRelatorio;
+htmlFecharModalErro.onclick = fecharModalErroDownload;
 htmlCarregarMais.onclick = function () {
     carregarAlertas(paginaAtual + 1);
 };
@@ -98,7 +103,80 @@ function alterarCarregamento(valor) {
     htmlBuscaServidor.disabled = valor;
     htmlFiltroStatus.disabled = valor;
     htmlAtualizar.disabled = valor;
+    htmlBaixarRelatorio.disabled = valor;
     htmlCarregarMais.disabled = valor;
+}
+
+async function baixarRelatorio() {
+    const idUsuario = sessionStorage.getItem("ID_USUARIO");
+    if (!idUsuario) {
+        window.location.href = "./login.html";
+        return;
+    }
+
+    const conteudoBotao = htmlBaixarRelatorio.innerHTML;
+    const mensagemOriginal = htmlMensagem.textContent;
+    htmlBaixarRelatorio.disabled = true;
+    htmlBaixarRelatorio.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Baixando…';
+    htmlMensagem.textContent = "Baixando relatório…";
+
+    try {
+        const resposta = await fetch(`/alertas/relatorio?idUsuario=${encodeURIComponent(idUsuario)}`, {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+        const tipoConteudo = resposta.headers.get("Content-Type") || "";
+
+        if (!resposta.ok) {
+            const dados = await resposta.json().catch(function () { return {}; });
+            throw new Error(dados.erro || "Não foi possível baixar o relatório.");
+        }
+        if (!tipoConteudo.includes("application/pdf")) {
+            throw new Error("O servidor não retornou um PDF.");
+        }
+
+        const url = URL.createObjectURL(await resposta.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = obterNomeArquivo(resposta.headers.get("Content-Disposition")) || "relatorio.pdf";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        htmlMensagem.textContent = "Download do relatório iniciado.";
+    } catch (erro) {
+        htmlMensagem.textContent = mensagemOriginal;
+        abrirModalErroDownload();
+    } finally {
+        htmlBaixarRelatorio.disabled = false;
+        htmlBaixarRelatorio.innerHTML = conteudoBotao;
+    }
+}
+
+function abrirModalErroDownload() {
+    htmlModalErroDownload.hidden = false;
+    htmlModalErroDownload.classList.add("ativo");
+    htmlFecharModalErro.focus();
+}
+
+function fecharModalErroDownload() {
+    htmlModalErroDownload.classList.remove("ativo");
+    htmlModalErroDownload.hidden = true;
+    htmlBaixarRelatorio.focus();
+}
+
+function obterNomeArquivo(disposicao) {
+    if (!disposicao) return "";
+    const nomeUtf8 = disposicao.match(/filename\*=UTF-8''([^;]+)/i);
+    if (nomeUtf8) {
+        try {
+            return decodeURIComponent(nomeUtf8[1].trim().replace(/^"|"$/g, ""));
+        } catch (erro) {
+            return nomeUtf8[1].trim().replace(/^"|"$/g, "");
+        }
+    }
+    const nomeSimples = disposicao.match(/filename="([^"]+)"/i);
+    return nomeSimples ? nomeSimples[1] : "";
 }
 
 // Monta as linhas, como os itens de ambientes e nodes na dashboard do operador.

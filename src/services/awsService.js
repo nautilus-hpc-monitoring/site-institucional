@@ -166,4 +166,50 @@ async function lerUltimoJson(prefixo) {
     }
 }
 
-module.exports = { obter, atualizar, iniciar, parar, listarArquivos, lerArquivo, lerJson, lerUltimoJson };
+async function lerUltimoPdf(prefixo) {
+    if (!process.env.BUCKET_NAME) {
+        return { erro: "Configure BUCKET_NAME no servidor para baixar relatórios.", status: 503 };
+    }
+    try {
+        var bucket = process.env.BUCKET_NAME;
+        var continuarDe = null;
+        var maisRecente = null;
+        var dataMaisRecente = 0;
+
+        do {
+            var pagina = await listarArquivos(bucket, prefixo, continuarDe);
+            for (var objeto of pagina.Contents || []) {
+                if (!objeto.Key || !objeto.Key.toLowerCase().endsWith(".pdf")) continue;
+                var data = new Date(objeto.LastModified).getTime();
+                if (!Number.isFinite(data)) continue;
+                if (!maisRecente || data > dataMaisRecente) {
+                    maisRecente = objeto;
+                    dataMaisRecente = data;
+                }
+            }
+            continuarDe = pagina.IsTruncated ? pagina.NextContinuationToken : null;
+        } while (continuarDe);
+
+        if (!maisRecente) {
+            return { erro: "Nenhum relatório publicado para sua empresa.", status: 404 };
+        }
+
+        var resposta = await lerArquivo(bucket, maisRecente.Key);
+        return {
+            corpo: resposta.Body,
+            nome: maisRecente.Key.split("/").pop() || "relatorio.pdf",
+            tamanho: resposta.ContentLength,
+            chave: maisRecente.Key
+        };
+    } catch (erro) {
+        var arquivoNaoEncontrado = erro.name === "NoSuchKey"
+            || (erro.$metadata && erro.$metadata.httpStatusCode === 404);
+        if (arquivoNaoEncontrado) {
+            return { erro: "Relatório não encontrado no S3.", status: 404 };
+        }
+        console.error("Último PDF do S3 indisponível:", erro.name);
+        return { erro: "Não foi possível baixar o relatório do S3. Verifique configuração e permissões.", status: 503 };
+    }
+}
+
+module.exports = { obter, atualizar, iniciar, parar, listarArquivos, lerArquivo, lerJson, lerUltimoJson, lerUltimoPdf };

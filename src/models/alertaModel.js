@@ -44,4 +44,11 @@ function alterarAtendimento(usuarioId, alertaId, situacao) {
         WHERE a.id_alerta = ? AND u.id_usuario = ?
     `, [situacao, alertaId, usuarioId]);
 }
-module.exports = { listar, alterarAtendimento };
+function empresaDoUsuario(usuarioId) {
+    return banco.executar(
+        "SELECT fk_empresa FROM usuario WHERE id_usuario = ?",
+        [usuarioId]
+    );
+}
+
+module.exports = { listar, alterarAtendimento, empresaDoUsuario };

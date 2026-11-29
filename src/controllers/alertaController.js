@@ -1,4 +1,5 @@
 var alertaModel = require("../models/alertaModel");
+var awsService = require("../services/awsService");
 
 async function listar(req, res) {
     try {
@@ -79,7 +80,55 @@ async function alterarAtendimento(req, res) {
     }
 }
 
+async function baixarRelatorio(req, res) {
+    var idUsuario = Number(req.query.idUsuario);
+    if (!Number.isSafeInteger(idUsuario) || idUsuario <= 0) {
+        return res.status(400).json({ erro: "Usuário não informado ou inválido." });
+    }
+
+    try {
+        var empresas = await alertaModel.empresaDoUsuario(idUsuario);
+        if (!empresas.length || !empresas[0].fk_empresa) {
+            return res.status(404).json({ erro: "Usuário ou empresa não encontrados." });
+        }
+
+        var idEmpresa = Number(empresas[0].fk_empresa);
+        if (!Number.isSafeInteger(idEmpresa) || idEmpresa <= 0) {
+            return res.status(404).json({ erro: "Usuário ou empresa não encontrados." });
+        }
+
+        var prefixo = `04-relatorios/id_empresa=${idEmpresa}/`;
+        var relatorio = await awsService.lerUltimoPdf(prefixo);
+        if (relatorio.erro) {
+            return res.status(relatorio.status || 503).json({ erro: relatorio.erro });
+        }
+
+        var nome = String(relatorio.nome || "relatorio.pdf").replace(/[\r\n"]/g, "_");
+        var nomeSeguro = nome.replace(/[^\x20-\x7E]/g, "_").replace(/[\\/]/g, "_");
+        res.set({
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="${nomeSeguro}"; filename*=UTF-8''${encodeURIComponent(nome)}`,
+            "Cache-Control": "no-store"
+        });
+        if (relatorio.tamanho !== undefined && relatorio.tamanho !== null &&
+            Number.isFinite(Number(relatorio.tamanho))) {
+            res.set("Content-Length", String(relatorio.tamanho));
+        }
+        res.status(200);
+
+        for await (var parte of relatorio.corpo) {
+            res.write(parte);
+        }
+        return res.end();
+    } catch (erro) {
+        console.error("Falha ao baixar relatório:", erro.code || erro.name);
+        if (res.headersSent) return res.destroy(erro);
+        return res.status(503).json({ erro: "Não foi possível baixar o relatório. Tente novamente." });
+    }
+}
+
 module.exports = {
     listar,
-    alterarAtendimento
+    alterarAtendimento,
+    baixarRelatorio
 };

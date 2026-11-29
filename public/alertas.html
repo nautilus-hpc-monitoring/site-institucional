@@ -217,10 +217,16 @@
                         <h2 id="titulo-historico">Histórico de alertas</h2>
                         <p>Consulte as mensagens, o horário e o andamento de cada registro.</p>
                     </div>
-                    <button id="atualizar-alertas" class="botao-atualizar" type="button">
-                        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
-                        Atualizar
-                    </button>
+                    <div class="historico-acoes">
+                        <button id="baixar-relatorio" class="botao-relatorio" type="button">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                            Baixar relatório
+                        </button>
+                        <button id="atualizar-alertas" class="botao-atualizar" type="button">
+                            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                            Atualizar
+                        </button>
+                    </div>
                 </div>
 
                 <div class="alertas-filtros" role="group" aria-labelledby="titulo-filtros">
@@ -271,6 +277,15 @@
             </section>
         </main>
     </div>
+
+    <div id="modal-erro-download" class="modal-erro-download" role="dialog" aria-modal="true" aria-labelledby="texto-erro-download" hidden>
+        <div class="modal-erro-download-conteudo">
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <p id="texto-erro-download">Erro ao baixar último relatório, tente novamente em alguns segundos</p>
+            <button id="fechar-modal-erro" class="botao-relatorio" type="button">Fechar</button>
+        </div>
+    </div>
+
     <script src="js/alerta.js" defer></script>
 </body>
 
