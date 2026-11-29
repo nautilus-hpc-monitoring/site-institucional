@@ -1,10 +1,42 @@
 // Ordem = ordem das colunas da tabela.
 const CATEGORIAS = [
-    { id: 1, rotulo: "Pressão de processamento", cor: "#00747f", chaves: ["pressao de processamento", "pressao processamento", "pressao_processamento", "processamento"] },
-    { id: 2, rotulo: "Degradação de memória", cor: "#25a0a8", chaves: ["degradacao de memoria", "degradacao memoria", "degradacao_memoria", "memoria"] },
-    { id: 3, rotulo: "Degradação de disco", cor: "#e0a84a", chaves: ["degradacao de disco", "degradacao disco", "degradacao_disco", "disco"] },
-    { id: 4, rotulo: "Pressão combinada", cor: "#b8606a", chaves: ["pressao combinada", "pressao_combinada", "combinada"] }
+    {
+        id: 1,
+        rotulo: "Pressão de processamento",
+        cor: "#00747f",
+        metricas: ["CPU_PERCENT", "LOAD_AVG_1"],
+        chaves: ["pressao de processamento", "pressao processamento", "pressao_processamento", "processamento"]
+    },
+    {
+        id: 2,
+        rotulo: "Degradação de memória",
+        cor: "#25a0a8",
+        metricas: ["RAM_PERCENT", "SWAP_PERCENT", "CPU_IOWAIT_PERCENT"],
+        chaves: ["degradacao de memoria", "degradacao memoria", "degradacao_memoria", "memoria"]
+    },
+    {
+        id: 3,
+        rotulo: "Degradação de disco",
+        cor: "#e0a84a",
+        metricas: ["DISCO_PERCENT", "SWAP_PERCENT"],
+        chaves: ["degradacao de disco", "degradacao disco", "degradacao_disco", "disco"]
+    },
+    {
+        id: 4,
+        rotulo: "Pressão combinada",
+        cor: "#b8606a",
+        metricas: ["CPU_PERCENT", "RAM_PERCENT"],
+        chaves: ["pressao combinada", "pressao_combinada", "combinada"]
+    }
 ];
+const ROTULOS_METRICAS = {
+    CPU_PERCENT: "Uso de CPU (%)",
+    LOAD_AVG_1: "Carga média do sistema (1 min)",
+    RAM_PERCENT: "Uso de memória RAM (%)",
+    SWAP_PERCENT: "Uso de memória swap (%)",
+    DISCO_PERCENT: "Uso de disco (%)",
+    CPU_IOWAIT_PERCENT: "CPU em espera por I/O (%)"
+};
 const NODES_VAZIOS = 6; // linhas exibidas na tabela enquanto não há dados
 const TODOS = "Todos os nodes";
 
@@ -81,6 +113,48 @@ function criar(tag, classe, conteudo) {
     if (classe) e.className = classe;
     if (conteudo !== undefined) e.textContent = conteudo;
     return e;
+}
+
+const tooltip = elemento("cat-tooltip");
+let cabecalhoAtivo = null;
+
+function esconderTooltip() {
+    if (!cabecalhoAtivo) return;
+    cabecalhoAtivo.removeAttribute("aria-describedby");
+    cabecalhoAtivo = null;
+    tooltip.hidden = true;
+    tooltip.replaceChildren();
+}
+
+function posicionarTooltip() {
+    const caixa = cabecalhoAtivo.getBoundingClientRect();
+    const dica = tooltip.getBoundingClientRect();
+    const margem = 8;
+    const acima = caixa.top - dica.height - margem;
+    const top = acima >= margem ? acima : caixa.bottom + margem;
+    const esquerda = caixa.left + caixa.width / 2 - dica.width / 2;
+    tooltip.style.top = Math.round(top) + "px";
+    tooltip.style.left = Math.round(Math.max(
+        margem,
+        Math.min(esquerda, window.innerWidth - dica.width - margem)
+    )) + "px";
+}
+
+function mostrarTooltip(th, categoria) {
+    if (cabecalhoAtivo === th) return;
+    esconderTooltip();
+
+    const subtitulo = criar("span", "cat-tooltip-eyebrow", "Métricas da categoria");
+    const titulo = criar("div", "cat-tooltip-title", categoria.rotulo);
+    const lista = criar("ul", "cat-tooltip-list");
+    categoria.metricas.forEach((metrica) =>
+        lista.appendChild(criar("li", "", ROTULOS_METRICAS[metrica] || metrica))
+    );
+    tooltip.replaceChildren(subtitulo, titulo, lista);
+    tooltip.hidden = false;
+    cabecalhoAtivo = th;
+    th.setAttribute("aria-describedby", "cat-tooltip");
+    posicionarTooltip();
 }
 
 // ESTRUTURA VAZIA — números = 0, textos = null.
@@ -166,6 +240,7 @@ function somarCategorias(nodes) {
 
 // Esvazia a tabela antes de trocar o cluster.
 function limparTela() {
+    esconderTooltip();
     ["cat-table-head", "node-rows", "cat-table-foot"].forEach((id) =>
         elemento(id).replaceChildren()
     );
@@ -278,6 +353,11 @@ function renderizarCabecalho() {
     CATEGORIAS.forEach((c) => {
         const th = document.createElement("th");
         th.scope = "col";
+        th.tabIndex = 0;
+        th.addEventListener("mouseenter", () => mostrarTooltip(th, c));
+        th.addEventListener("mouseleave", esconderTooltip);
+        th.addEventListener("focus", () => mostrarTooltip(th, c));
+        th.addEventListener("blur", esconderTooltip);
         const rotulo = criar("span", "cat-th-label");
         const ponto = criar("i", "cat-dot");
         ponto.style.background = c.cor;
@@ -387,6 +467,15 @@ elemento("cluster-select").addEventListener("change", carregarDados);
 elemento("restore-cluster").addEventListener("click", () =>
     catalogo.length ? carregarDados() : iniciar()
 );
+window.addEventListener("scroll", () => {
+    if (cabecalhoAtivo) posicionarTooltip();
+}, true);
+window.addEventListener("resize", () => {
+    if (cabecalhoAtivo) posicionarTooltip();
+});
+document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape") esconderTooltip();
+});
 
 // INÍCIO — Busca os HPCs e clusters disponíveis ao abrir a página.
 async function iniciar() {
