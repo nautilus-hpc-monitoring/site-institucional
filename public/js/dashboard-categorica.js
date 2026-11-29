@@ -174,6 +174,7 @@ function dadosVazios() {
         gerado_em: null,
         coleta_ate: null,
         avisos: [],
+        categorias: [],
         nodes: Array.from({ length: NODES_VAZIOS }, nodeVazio)
     };
 }
@@ -227,6 +228,11 @@ function normalizar(bruto, rotulo) {
         coleta_ate: str(bruto.coleta_ate ?? metadados.coleta_ate),
         avisos,
         indicadores: bruto.indicadores || {},
+        // Contagem crua por nome, usada para calcular a categoria mais comum.
+        categorias: categorias.map((c) => ({
+            nome: str(c?.nome),
+            quantidade_episodios: num(c?.quantidade_episodios)
+        })),
         nodes
     };
 }
@@ -236,6 +242,25 @@ function somarCategorias(nodes) {
     const soma = categoriasVazias();
     nodes.forEach((n) => CATEGORIAS.forEach((c) => (soma[c.id] += n.categorias[c.id])));
     return soma;
+}
+
+// Categoria mais comum ignorando "Não classificado" (e qualquer nome sem coluna).
+// Em empate, vence a que aparece primeiro em CATEGORIAS (ordem das colunas).
+function categoriaMaisComum(categorias = []) {
+    const somas = new Map();
+    categorias.forEach((c) => {
+        const cat = categoriaPorNome(c.nome);
+        if (!cat) return;
+        somas.set(cat.id, (somas.get(cat.id) || 0) + c.quantidade_episodios);
+    });
+    let melhor = null;
+    CATEGORIAS.forEach((cat) => {
+        const quantidade = somas.get(cat.id) || 0;
+        if (quantidade > 0 && (!melhor || quantidade > melhor.quantidade_episodios)) {
+            melhor = { nome: cat.rotulo, quantidade_episodios: quantidade };
+        }
+    });
+    return melhor;
 }
 
 // Esvazia a tabela antes de trocar o cluster.
@@ -321,7 +346,8 @@ function cards(data) {
     const soma = somarCategorias(data.nodes);
     const total = indicadores.total_episodios ?? CATEGORIAS.reduce((s, c) => s + soma[c.id], 0);
     const piorNode = indicadores.node_mais_problematico || null;
-    const comum = indicadores.categoria_mais_comum || null;
+    // Calculada no front para desconsiderar "Não classificado".
+    const comum = categoriaMaisComum(data.categorias);
     const severa = indicadores.categoria_mais_severa || null;
     const comumCat = comum ? categoriaPorNome(comum.nome) : null;
     const severaCat = severa ? categoriaPorNome(severa.nome) : null;
